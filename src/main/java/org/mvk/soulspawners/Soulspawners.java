@@ -7,7 +7,9 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
@@ -30,6 +32,7 @@ public class Soulspawners extends JavaPlugin implements Listener, CommandExecuto
     private boolean spawnerCrafting;
     private double soulDropChance;
     private Material soulItem;
+    private final Set<EntityType> blacklistedMobs = EnumSet.noneOf(EntityType.class);
 
     private Map<String, String> messages = new HashMap<>();
 
@@ -61,10 +64,23 @@ public class Soulspawners extends JavaPlugin implements Listener, CommandExecuto
             soulItem = Material.GHAST_TEAR;
         }
 
+        loadBlacklist();
+
         messages.clear();
         for (String key : Objects.requireNonNull(getConfig().getConfigurationSection("messages")).getKeys(false)) {
             messages.put(key, ChatColor.translateAlternateColorCodes('&',
                     getConfig().getString("messages." + key, "")));
+        }
+    }
+
+    private void loadBlacklist() {
+        blacklistedMobs.clear();
+        for (String name : getConfig().getStringList("blacklisted-mobs")) {
+            try {
+                blacklistedMobs.add(EntityType.valueOf(name.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException ex) {
+                getLogger().warning("Unknown mob in blacklisted-mobs: " + name);
+            }
         }
     }
 
@@ -110,22 +126,31 @@ public class Soulspawners extends JavaPlugin implements Listener, CommandExecuto
         Bukkit.addRecipe(recipe);
     }
 
-    @EventHandler
+    // Runs late and skips cancelled events, so protection plugins can block the break first
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onSpawnerBreak(BlockBreakEvent e) {
         if (!dropFromSpawner) return;
 
         if (e.getBlock().getType() == Material.SPAWNER &&
                 e.getPlayer().getInventory().getItemInMainHand().containsEnchantment(Enchantment.SILK_TOUCH)) {
 
-            e.setDropItems(false);
             CreatureSpawner cs = (CreatureSpawner) e.getBlock().getState();
             EntityType type = cs.getSpawnedType();
 
             if (type == null) {
-                e.getPlayer().sendMessage(ChatColor.RED + "This spawner is empty and does not contain a mob!");
+                // Give the empty spawner back, without XP so it can't be broken repeatedly for levels
+                e.setDropItems(false);
+                e.setExpToDrop(0);
+                e.getBlock().getWorld().dropItemNaturally(e.getBlock().getLocation(), createSpawner());
                 return;
             }
 
+            if (blacklistedMobs.contains(type)) {
+                e.getPlayer().sendMessage(ChatColor.RED + "Souls of this mob are disabled on this server!");
+                return;
+            }
+
+            e.setDropItems(false);
             e.getBlock().getWorld().dropItemNaturally(e.getBlock().getLocation(), createSoul(type, 1));
         }
     }
@@ -139,14 +164,16 @@ public class Soulspawners extends JavaPlugin implements Listener, CommandExecuto
         if (entity.getType() == EntityType.PLAYER) return;
         if (e.getEntity().getKiller() == null) return;
         if (!entity.getType().isAlive() || !entity.getType().isSpawnable()) return;
+        if (blacklistedMobs.contains(entity.getType())) return;
 
         if (random.nextDouble() < soulDropChance) {
             e.getDrops().add(createSoul(entity.getType(), 1));
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onUseSoul(PlayerInteractEvent e) {
+        if (e.useInteractedBlock() == Event.Result.DENY || e.useItemInHand() == Event.Result.DENY) return;
         if (e.getClickedBlock() == null) return;
         if (e.getClickedBlock().getType() != Material.SPAWNER) return;
 

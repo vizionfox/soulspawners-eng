@@ -13,6 +13,11 @@ soul-drop-chance: 10.0
 
 soul-item: "GHAST_TEAR"
 
+# Mobs that never drop souls, from kills or from spawners broken with Silk Touch.
+# Admins can still hand these souls out with /ss give.
+# Example: blacklisted-mobs: ["WITHER", "WARDEN", "IRON_GOLEM"]
+blacklisted-mobs: []
+
 spawner-recipe:
   shape:
     - "III"

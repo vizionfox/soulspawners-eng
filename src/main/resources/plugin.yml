@@ -1,5 +1,5 @@
 name: soulspawners-eng
-version: '1.1'
+version: '1.3'
 main: org.mvk.soulspawners.Soulspawners
 api-version: '1.21'
 commands:
@@ -9,8 +9,8 @@ commands:
     permission: soulspawner.use
 permissions:
   soulspawner.use:
-    description: Використовувати команду ss
+    description: Use the /ss command
     default: true
   soulspawner.give:
-    description: Можливість видавати душі мобів
+    description: Give mob souls to yourself
     default: op
